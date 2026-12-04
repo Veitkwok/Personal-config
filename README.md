@@ -1,217 +1,61 @@
-# vps-routing — Shadowrocket 分流配置说明
+# Personal-config — 三端统一智能分流配置（Shadowrocket / Clash Verge Rev / FlClash）
 
-可分发的 Shadowrocket **规则模板**（不含节点密码、不含 MITM 证书、不含私人 DERP）。  
-节点请用自己的订阅；本文件只负责 **DNS / 策略组 / 分流规则 / 广告 include**。
+可分发的三端代理**规则与策略组模板**（不含任何节点密码、订阅 Token、MITM 证书或私人 DERP）。  
+节点通过自有订阅导入，本仓库统一维护 **DNS / 分层策略池 / 分流规则 / 协议调优**。
 
-| 项 | 链接 |
-|----|------|
-| GitHub 仓库 | https://github.com/Veitkwok/Personal-config |
-| **远程安装 URL（raw）** | https://raw.githubusercontent.com/Veitkwok/Personal-config/main/vps-routing.conf |
-| 主配置文件 | [`vps-routing.conf`](./vps-routing.conf) |
-| 提交历史（看增删） | https://github.com/Veitkwok/Personal-config/commits/main/vps-routing.conf |
+| 客户端 | 平台 | 文件 | 远程 Raw URL |
+| :--- | :--- | :--- | :--- |
+| **Shadowrocket** | iPhone / iPad / macOS | [`vps-routing.conf`](./vps-routing.conf) | `https://raw.githubusercontent.com/Veitkwok/Personal-config/main/vps-routing.conf` |
+| **Clash Verge Rev** | macOS / Windows | [`clash-routing.js`](./clash-routing.js) | `https://raw.githubusercontent.com/Veitkwok/Personal-config/main/clash-routing.js` |
+| **FlClash** | Android | [`FlClash-routing.js`](./FlClash-routing.js) | `https://raw.githubusercontent.com/Veitkwok/Personal-config/main/FlClash-routing.js` |
 
-> 调优进度、设备拓扑、踩坑结论等 **工作交接** 见本地 `SESSION-HANDOFF.md`（不入库）。
-
----
-
-## 1. 安装与更新
-
-### 1.1 通过 URL 添加（推荐）
-
-1. Shadowrocket → **配置** → 右上角 **+** → **下载**（或「类型：URL」）。  
-2. 粘贴：
-
-```text
-https://raw.githubusercontent.com/Veitkwok/Personal-config/main/vps-routing.conf
-```
-
-3. 下载完成后，点该配置右侧 **ⓘ** 或列表中选中 → **使用配置**。  
-4. 首页打开 VPN；**全局路由** 选 **配置**（不要长期用「代理」全局，否则规则不生效）。  
-5. 延迟测试建议用 **CONNECT**（与节点类型匹配即可）。
-
-### 1.2 远程更新
-
-- 仅当配置是 **通过 URL 添加** 时，才能用配置页的 **更新** 拉取 GitHub 最新版。  
-- 本地手动导入的 conf **不会** 自动对应 raw 地址。
-
-### 1.3 节点
-
-- 本 conf 的 `[Proxy]` **为空**；请用 **首页订阅 / 自己的节点** 导入。  
-- 策略组用 **节点名称正则** 归入 `HK` / `US` 池，请尽量让节点名带 `港`/`HK` 或 `美`/`US` 等关键字（见下文）。
-
-### 1.4 与模块的关系
-
-- **模块优先级高于本 conf**。  
-- 本 conf **不含** `[MITM]`；HTTPS 解密请用本机 **证书模块**（见第 6 节）。  
-- 更新远程 conf **不会** 清掉已安装的模块与系统信任证书。
+> **历史版本回滚点**：旧版 1107 配置已永久保存于 Git Tag [`v2026-11-07`](https://github.com/Veitkwok/Personal-config/tree/v2026-11-07) 与备份分支 [`backup/2026-11-07`](https://github.com/Veitkwok/Personal-config/tree/backup/2026-11-07)。
 
 ---
 
-## 2. 设计要点（读配置前）
+## 1. 核心架构（2026-12-04 版）
 
-| 主题 | 说明 |
-|------|------|
-| DNS | **国内优先**（系统 / 阿里 / DNSPod 等）；海外 DoH 仅作 **fallback 且 `#proxy`**，减轻国内 App 慢 |
-| 广告 | `include` [Johnshall `sr_ad_only`](https://github.com/Johnshall/Shadowrocket-ADBlock-Rules-Forever)（见第 4 节） |
-| 规则集 | 大量域名列表来自 [blackmatrix7/ios_rule_script](https://github.com/blackmatrix7/ios_rule_script)（见第 5 节） |
-| 区域池 | 仅 **HK**、**US** 两个 url-test 池（原 Screens 类美区节点名并入 US） |
-| Apple | **AppStore**（默认港）/ **iCloud**（默认直连）/ **Apple**（其它，默认直连）拆分 |
-| 邮件 | Gmail / Outlook 等 **抢在** Google、Microsoft 大规则集之前 → `Mail` |
-| Tailscale | `100.64/10`、`ts.net`、`tailscale.com` 等 → **DIRECT**；`tun-excluded` **不含** `100.64`（避免 Mac 上搞坏官方 TS） |
-| 兜底 | 未命中规则 → `Failsafe`（可选代理或直连） |
-| 安全 | 公开仓禁止写入：节点密码、订阅 token、`ca-p12`、私人 DERP IP/域名 |
+### 1.1 动态分层能力池（新增节点自动入组，零写死）
+- **`💎 Tier 1 · 精品线路` / `Tier1-CN2` (`fallback`)**：自动收录搬瓦工 LA CN2 GIA（`US-Veit` / `Screens`），平时锁定主节点保持纯净单 IP，故障秒切备节点；严格排除 `Seattle` / `RackNerd` / `HK` / UDP 节点。
+- **`⚡ Tier 2 · 高速流量` / `Tier2-Auto` (`url-test`, 50ms)**：自动收录全部 HK + 西雅图（RackNerd）节点（TCP + UDP 全包含）；HK 故障时 0 干预自动切至西雅图，不消耗搬瓦工 1TB 流量。
+- **`🚀 UDP 加速` / `UDP-Auto` (`url-test`)**：跨地区自动聚合全部 Hysteria2 / TUIC 节点，专供 4K 视频、大文件与代理开会。
+- **`🌲 西雅图节点` / `Seattle-Nodes` & `🇭🇰 香港节点` / `HK-Nodes` (`url-test`)**：供业务组随时手动指定地区。
+- **`🛡️ 自动容灾` / `Failsafe` (真 `fallback`)**：`Tier 2 → Tier 1 → DIRECT`，彻底消除单机房故障断网。
 
----
-
-## 3. 策略组一览
-
-### 3.1 区域池（自动测速）
-
-| 组名 | 类型 | 节点名匹配（摘要） |
-|------|------|-------------------|
-| **HK** | url-test | `🇭🇰` `HK` `Hong` `香港` `港` … |
-| **US** | url-test | `🇺🇸` `US` `美国` `美` … 以及 `Screens`/`Screen`（美区备用节点并入 US） |
-
-测速 URL：`http://www.gstatic.com/generate_204`，间隔约 600s。
-
-### 3.2 总控与兼容
-
-| 组名 | 默认顺序 | 说明 |
-|------|----------|------|
-| **Proxy** | HK → US | 手动总代理（在港/美池中选） |
-| **PROXY** | Proxy → HK → US | **全大写别名**，供模块写死策略名 `PROXY` 时使用（如 APNs 模块） |
-| **Failsafe** | Proxy → HK → US → DIRECT | 最终兜底 |
-
-### 3.3 业务策略组
-
-| 组名 | 默认顺序（前项优先） | 典型流量 |
-|------|----------------------|----------|
-| **AI** | US → HK → Proxy | ChatGPT / Claude / Gemini / Grok / Perplexity 等 |
-| **YouTube** | US → HK → Proxy | YouTube |
-| **Telegram** | HK → US → Proxy | Telegram |
-| **Social** | US → HK → Proxy | X/Twitter、LinkedIn、Instagram、Reddit、Discord、Facebook、**TikTok** 等 |
-| **Google** | HK → US → Proxy | 其它 Google（邮件相关已尽量拆到 Mail） |
-| **AppStore** | **HK** → US → Proxy | App Store 前台 + 装包 CDN（`mzstatic` / `cdn-apple`）+ TestFlight |
-| **iCloud** | **DIRECT** → HK → US | iCloud / 家庭共享云盘等 |
-| **Apple** | **DIRECT** → HK → US | 其它 Apple 服务兜底 |
-| **Microsoft** | DIRECT → HK → US | Microsoft 系（部分邮件域已进 Mail） |
-| **Spotify** | US → HK → DIRECT → Proxy | Spotify |
-| **PayPal** | HK → US → DIRECT → Proxy | PayPal |
-| **Netflix** | US → HK → Proxy | Netflix |
-| **Mail** | US → HK → Proxy | Gmail / Outlook 等 |
-| **China** | **DIRECT** → HK → US → Proxy | 国内 App / 小米 IoT 等 |
-
-> 手机上可在 UI 里改组内选项（如 YouTube 固定某 US 节点）；仓库 conf 是 **模板默认顺序**，组内偏好可保留在本机。
-
-### 3.4 `Proxy` 与 `PROXY`
-
-Shadowrocket **区分大小写**。  
-规则/模块写 `PROXY` 时，必须存在名为 **`PROXY`** 的组；本 conf 用它指向 `Proxy`，避免 APNs 等模块失效。日常手动切换出口改 **Proxy** 即可。
+### 1.2 业务分工与关键修复
+- **🤖 `AI`**：严守 Tier 1（`US-Veit` / `Screens` 二选一 + `Tier 1` 容灾），全覆盖 **Gemini 网页 / Antigravity CLI / Perplexity / Grok（Build/Web/Bot）/ Muse / Claude / OpenAI / Cursor / Copilot**。
+- **📺 `YouTube` / ☁️ `Storage` / 🛠️ `Dev`（含 GitHub）**：大流量提速组，默认走 **Tier 2**，支持一键切 **`UDP 加速`** 或手动指定 **西雅图 / 香港**；Clash/FlClash 开启 QUIC 嗅探并自动注入 Hysteria2 保守 Brutal 参数（`500 Mbps` 下 / `35 Mbps` 上，`hop-interval: 60`）。
+- **📞 `Teams`**：独立置于 `Mail` 之前，统一收口 Teams 2.0 域名 + WebRTC UDP 3478-3481 媒体 IP 段（`52.112/14`, `52.120/14`, `52.122/15`, `13.107.64/18`），默认 **`DIRECT`**，需代理开会时一键切 **`UDP 加速`**。
+- **💬 `Social`**：已合并 TikTok 与 X/Twitter、Instagram、Reddit、Discord、Facebook、LinkedIn，默认走 **Tier 1**。
+- **🔒 内置保护**：
+  - **Shadowrocket**：统一只保留大写 `PROXY`（兼容 `Apns.module`），100% 保留内置 Tailscale 模块规则（`100.64.0.0/10 → TAILSCALE`，不进 `tun-excluded-routes`）；
+  - **Clash Verge Rev / FlClash**：严格不写 `tun:`，完整保留桌面端 TUN 界面与 Tailscale / RustDesk / iPhone Mirroring / UU / Docker 自定义排除网段。
 
 ---
 
-## 4. 去广告：Johnshall `sr_ad_only`
+## 2. 各客户端安装与更新方法
 
-本 conf 通过 **include** 自动拉取（无需再单独加 Advertising 大规则集）：
+### 2.1 Shadowrocket（iPhone / iPad）
+- **首次安装**：配置 → 右上角 `+` → 粘贴 `https://raw.githubusercontent.com/Veitkwok/Personal-config/main/vps-routing.conf` → 选中并「使用配置」；首页「全局路由」选 **配置**，延迟测试选 **CONNECT**。
+- **日常更新**：若之前已通过上方 URL 添加，直接在「配置」页点击该配置右侧 `ⓘ` → **更新** 即可拉取最新版（**不会**清掉已安装的证书/APNs/去广告模块，**不会**影响内置 Tailscale 插件）。
+- **推荐本机模块（优先级高于 conf，各自独立安装）**：
+  - 证书模块：[LOWERTOP/Shadowrocket-First](https://github.com/LOWERTOP/Shadowrocket-First#%E8%AF%81%E4%B9%A6%E6%A8%A1%E5%9D%97)
+  - 苹果 APNs 推送（使用大写 `PROXY`）：[Apns.module](https://github.com/ttyyss2233/Tool/blob/main/shadowrocket/mokuai/Apns.module)
+  - YouTube 去广告：`https://yfamilys.com/module/YouTubeAd.sgmodule`
 
-```text
-https://raw.githubusercontent.com/Johnshall/Shadowrocket-ADBlock-Rules-Forever/release/sr_ad_only.conf
-```
+### 2.2 Clash Verge Rev（macOS / Windows）
+- 桌面端使用 **「订阅 → 全局扩展脚本（JS）」**（非 Merge 覆写配置）：
+  - **手动粘贴**：打开 `clash-routing.js` 全文粘贴覆盖「全局扩展脚本」→ 保存 → 刷新一次订阅即可。
+  - **或远程一键更新**：在「订阅」页点击「新建」→ 类型选 **`Script`（远程脚本）**，填入 `https://raw.githubusercontent.com/Veitkwok/Personal-config/main/clash-routing.js`，之后只需点一下远程脚本的刷新图标即可同步更新！
 
-| 项 | 说明 |
-|----|------|
-| 项目 | [Johnshall/Shadowrocket-ADBlock-Rules-Forever](https://github.com/Johnshall/Shadowrocket-ADBlock-Rules-Forever) |
-| 内容 | **仅广告** 相关规则（`sr_ad_only`） |
-| 优先级 | **主 conf 规则优先于 include** |
-| 注意 | 体积较大，**首次编译/更新可能较慢**；留意 Shadowrocket 内存占用 |
-
-YouTube 客户端去广告若还要用 **独立模块**，见第 6 节（与 include 广告规则互补，不是替代关系）。
-
----
-
-## 5. 规则集来源（blackmatrix7 等）
-
-### 5.1 主来源
-
-- 仓库：[blackmatrix7/ios_rule_script](https://github.com/blackmatrix7/ios_rule_script)  
-- 路径惯例：`rule/Shadowrocket/<Name>/<Name>.list`  
-- 微信等个别列表使用 QuantumultX 路径下的兼容 list。
-
-### 5.2 本 conf 引用的 RULE-SET（按用途）
-
-| 策略 | 规则集（名称） |
-|------|----------------|
-| DIRECT | Lan |
-| AI | OpenAI、Claude、Gemini（另有 iab0x00 `AI.txt` 与部分自建 DOMAIN） |
-| Social | LinkedIn、Twitter、Instagram、Reddit、Discord、Facebook、**TikTok** |
-| YouTube | YouTube |
-| Telegram | Telegram |
-| Google | Google |
-| Proxy | GitHub、Twitch、Amazon |
-| Spotify / PayPal / Netflix | 同名 list |
-| AppStore | AppStore（并手写 `mzstatic.com`、`cdn-apple.com`、`testflight.apple.com`） |
-| iCloud | iCloud |
-| Apple | Apple |
-| Microsoft | Microsoft |
-| China | BiliBili、XiaoHongShu、DouYin、WeChat、**XiaoMi**、Baidu、Zhihu、NetEaseMusic、AliPay、China 等 |
-
-Mail 段以 **手写 DOMAIN** 为主（Gmail/Outlook/OAuth 相关），保证排在 Google/Microsoft 大表之前。
-
-完整 URL 以 [`vps-routing.conf`](./vps-routing.conf) 内 `RULE-SET,` 行为准。
+### 2.3 FlClash（Android）
+- 打开 FlClash → **工具 → 进阶配置 → 覆写脚本** → 粘贴 `FlClash-routing.js` 全文（或通过远程 URL 导入），顶部「覆写模式」设为 **脚本** → 回到代理页刷新一次订阅。
 
 ---
 
-## 6. 推荐本机模块（不写进 conf）
+## 3. 快速回滚至 1107 版
 
-以下模块由作者 **自行在 Shadowrocket 安装**，**不会** 随 raw conf 自动下发。  
-模块优先级 **高于** `vps-routing.conf`。
-
-| 用途 | 说明 | 链接 |
-|------|------|------|
-| **证书模块** | HTTPS 解密（MITM）证书与主机范围；**私钥/证书勿写入公开 conf** | [LOWERTOP/Shadowrocket-First · 证书模块](https://github.com/LOWERTOP/Shadowrocket-First#%E8%AF%81%E4%B9%A6%E6%A8%A1%E5%9D%97) |
-| **YouTube 去广告** | 客户端广告相关模块（`.sgmodule`） | https://yfamilys.com/module/YouTubeAd.sgmodule |
-| **苹果 APNs 推送** | 国内收境外 App 推送；策略名需 **`PROXY`**（本 conf 已提供别名组） | [Apns.module](https://github.com/ttyyss2233/Tool/blob/main/shadowrocket/mokuai/Apns.module) · raw：`https://raw.githubusercontent.com/ttyyss2233/Tool/main/shadowrocket/mokuai/Apns.module` |
-| **Apple WLOC 定位修改** | 定位 / WLOC 相关 | [Yu9191/wloc](https://github.com/Yu9191/wloc) |
-
-### 6.1 安装提示
-
-1. 配置 → **模块** → 添加 URL 或本地文件。  
-2. APNs：安装后按模块说明操作（常见需开关飞行模式）；确认策略能匹配到 **`PROXY`**。  
-3. 证书模块：按 LOWERTOP 说明安装并在系统中 **信任证书**；邮件等敏感域建议在模块中排除 MITM（避免反复登录）。  
-4. YouTube 去广告模块若含 MITM/改写，与播放异常时可 **单独关闭** 做二分排查。
-
-### 6.2 本仓库副本
-
-`archive/Apns.module` 可能存有 APNs 模块副本，**以作者 GitHub/raw 为准**。
-
----
-
-## 7. 使用建议（简表）
-
-| 场景 | 建议 |
-|------|------|
-| 港区 App Store 更新慢 | 确认 **AppStore** 组走 **HK**（或优质港节点） |
-| 国区 iCloud / 家庭云盘 | **iCloud** 保持 **DIRECT** 优先 |
-| 米家远程卡顿 | **China** 保持 DIRECT；已含 XiaoMi 规则集 |
-| 邮件偶发重登 | **Mail** 可改为固定单一 US 节点，避免 url-test 整池换 IP |
-| iPhone + Tailscale | 建议 **官方 Tailscale App**；少用 SR 内置 TS 与代理长期同开 |
-| CarPlay | 隧道「包括本地网络 / 包括所有网络」建议关 |
-| 分享给朋友 | 只分享 raw conf；模块与证书各自安装，勿分享 `ca-p12` |
-
----
-
-## 8. 仓库文件说明
-
-```text
-.
-├── README.md              ← 本说明（安装与配置教程）
-├── vps-routing.conf       ← 主配置（与 GitHub main 同步）
-├── SESSION-HANDOFF.md     ← 本地工作交接（勿 push）
-└── archive/               ← 旧 conf / 旧笔记 / 模块副本（参考用）
-```
-
----
-
-## 9. 免责声明
-
-本配置仅供学习与个人网络调试。请遵守当地法律法规与各服务条款；节点与订阅由使用者自行准备与承担风险。
+如遇任何异常，可立即切回 `v2026-11-07`：
+- Shadowrocket 回滚 URL：`https://raw.githubusercontent.com/Veitkwok/Personal-config/v2026-11-07/vps-routing.conf`
+- Clash Verge Rev 回滚脚本：`https://raw.githubusercontent.com/Veitkwok/Personal-config/v2026-11-07/clash-routing.js`
+- FlClash 回滚脚本：`https://raw.githubusercontent.com/Veitkwok/Personal-config/v2026-11-07/FlClash-routing-1107.js`
