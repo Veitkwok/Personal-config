@@ -1,37 +1,17 @@
-// FlClash 覆写脚本 —— 2026-12-04 版（Android 手机端，由 clash-routing.js 同步派生）
-// 用法：FlClash → 工具 → 进阶配置 → 覆写脚本 → 粘贴全文；
-//       顶部「覆写模式」设为「脚本」→ 回代理页刷新一次订阅。
-//
-// 与桌面版（clash-routing.js）的差异仅三处（专为 Android 省电与稳定优化）：
-//   1) 移除 7 条桌面 PROCESS-NAME 规则（Android 端 mihomo 无法可靠获取他应用进程名）
-//   2) 用 DOMAIN-SUFFIX,rustdesk.com 直连替代 RustDesk 进程规则
-//   3) find-process-mode 置为 off（更省电）
-// 其余分层策略池（Tier 1 / Tier 2 / UDP 加速 / 西雅图 / 香港 / 自动容灾）、
-// Teams 会议修复、AI 全家桶（含 Muse/Gemini/Grok/Perplexity）、Hy2 Brutal 参数
-// 与桌面版 100% 保持一致。严格不写 tun:（由 FlClash 界面管）。
+// FlClash 精简覆写脚本 —— 2026-12-04 版（Android 专用，适配 593 行编辑器上限）
+// 用法：FlClash → 工具 → 进阶配置 → 覆写脚本 → 粘贴全文；顶部「覆写模式」选「脚本」→ 刷新订阅。
+// 说明：完整保留 Tier 1/Tier 2/UDP/地区池/自动容灾、AI 全家桶、Teams 会议修复、Hy2 Brutal 参数；
+//       仅剔除安卓端用不到的 Tailscale / Apple / iCloud 与桌面进程规则，严格不写 tun:。
 
-// ===== Hysteria2 Brutal 本地宽带起步参数（按需微调，切忌虚标） =====
-const HY2_TUNING = {
-  enable: true,
-  up: "35 Mbps",     // 本地实测上行 50~68 Mbps，取 ~65% 起步避免打满 ACK
-  down: "500 Mbps",  // 本地实测下行 750~980 Mbps，取 ~65% 起步防运营商 UDP QoS
-  hopInterval: 60    // 端口跳跃间隔（秒），与服务端 20000-30000/udp 配合
-};
+const HY2_TUNING = { enable: true, up: "35 Mbps", down: "500 Mbps", hopInterval: 60 };
 
-const domesticNameservers = [
-  "https://223.5.5.5/dns-query", // 阿里 DoH
-  "https://doh.pub/dns-query"    // 腾讯 DoH
-];
-
-const foreignNameservers = [
-  "https://1.1.1.1/dns-query",   // Cloudflare
-  "https://8.8.8.8/dns-query"    // Google
-];
+const domesticDNS = ["https://223.5.5.5/dns-query", "https://doh.pub/dns-query"];
+const foreignDNS = ["https://1.1.1.1/dns-query", "https://8.8.8.8/dns-query"];
 
 const dnsConfig = {
-  "enable": true,
-  "listen": "127.0.0.1:1053",
-  "ipv6": false,
+  enable: true,
+  listen: "127.0.0.1:1053",
+  ipv6: false,
   "prefer-h3": false,
   "respect-rules": true,
   "use-system-hosts": false,
@@ -39,273 +19,86 @@ const dnsConfig = {
   "enhanced-mode": "fake-ip",
   "fake-ip-range": "198.18.0.1/16",
   "fake-ip-filter": [
-    "+.lan",
-    "+.local",
-    "+.localhost",
-    "+.home.arpa",
-    // Tailscale
-    "+.ts.net",
-    "+.tailscale.com",
-    "+.tailscale.io",
-    // 远程桌面
-    "+.rustdesk.com",
-    // Microsoft Teams / WebRTC STUN & TURN（避免 Fake-IP 破坏 ICE 媒体建连）
-    "+.teams.microsoft.com",
-    "+.teams.cloud.microsoft",
-    "+.teams.live.com",
-    "+.skype.com",
-    "+.lync.com",
-    "+.trouter.io",
-    "+.stun.*",
-    "+.turn.*",
-    // Android / 系统网络探测
-    "connectivitycheck.gstatic.com",
-    "connectivitycheck.android.com",
-    "+.msftconnecttest.com",
-    "+.msftncsi.com",
-    "captive.apple.com",
-    // QQ / 微信 快速登录检测
-    "localhost.ptlogin2.qq.com",
-    "localhost.sec.qq.com",
-    "localhost.work.weixin.qq.com",
-    // 反查与时间同步
-    "+.in-addr.arpa",
-    "+.ip6.arpa",
-    "time.*.com",
-    "time.*.gov",
-    "pool.ntp.org"
+    "+.lan", "+.local", "+.localhost", "+.home.arpa", "+.rustdesk.com",
+    // Microsoft Teams / WebRTC STUN & TURN（防 Fake-IP 破坏会议 ICE 建连）
+    "+.teams.microsoft.com", "+.teams.cloud.microsoft", "+.teams.live.com",
+    "+.skype.com", "+.lync.com", "+.trouter.io", "+.stun.*", "+.turn.*",
+    // Android 网络探测 / QQ 微信 / NTP
+    "connectivitycheck.gstatic.com", "connectivitycheck.android.com",
+    "localhost.ptlogin2.qq.com", "localhost.sec.qq.com", "localhost.work.weixin.qq.com",
+    "+.in-addr.arpa", "+.ip6.arpa", "time.*.com", "time.*.gov", "pool.ntp.org"
   ],
   "default-nameserver": ["223.5.5.5", "119.29.29.29"],
-  "nameserver": [...foreignNameservers],
-  "proxy-server-nameserver": [...domesticNameservers],
-  "direct-nameserver": [...domesticNameservers],
+  nameserver: [...foreignDNS],
+  "proxy-server-nameserver": [...domesticDNS],
+  "direct-nameserver": [...domesticDNS],
   "nameserver-policy": {
-    "geosite:private,cn": domesticNameservers,
-    "+.deepseek.com": domesticNameservers,
-    "+.teams.microsoft.com": domesticNameservers,
-    "+.teams.cloud.microsoft": domesticNameservers,
-    "+.teams.live.com": domesticNameservers
+    "geosite:private,cn": domesticDNS,
+    "+.deepseek.com": domesticDNS,
+    "+.teams.microsoft.com": domesticDNS,
+    "+.teams.cloud.microsoft": domesticDNS,
+    "+.teams.live.com": domesticDNS
   }
 };
 
 const snifferConfig = {
-  "enable": true,
+  enable: true,
   "force-dns-mapping": true,
   "parse-pure-ip": true,
   "override-destination": false,
-  "sniff": {
-    "HTTP": { "ports": [80, 8080, 8880] },
-    "TLS": { "ports": [443, 8443] },
-    "QUIC": { "ports": [443, 8443] }
+  sniff: {
+    HTTP: { ports: [80, 8080, 8880] },
+    TLS: { ports: [443, 8443] },
+    QUIC: { ports: [443, 8443] }
   },
-  "skip-domain": [
-    "+.push.apple.com",
-    "+.mijia.cloud",
-    "+.teams.microsoft.com",
-    "+.teams.cloud.microsoft"
-  ]
+  "skip-domain": ["+.mijia.cloud", "+.teams.microsoft.com", "+.teams.cloud.microsoft"]
 };
 
-const ruleProviderCommon = {
-  "type": "http",
-  "format": "yaml",
-  "interval": 86400
-};
+const LS = "https://fastly.jsdelivr.net/gh/Loyalsoldier/clash-rules@release/";
+const XL = "https://fastly.jsdelivr.net/gh/xiaolin-007/clash@main/rule/";
+const MC = "https://fastly.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@meta/geo/geosite/";
+const rp = (behavior, url, name) => ({
+  type: "http", format: "yaml", interval: 86400, behavior, url, path: `./ruleset/clash-routing/${name}.yaml`
+});
 
 const ruleProviders = {
-  "reject": {
-    ...ruleProviderCommon,
-    "behavior": "domain",
-    "url": "https://fastly.jsdelivr.net/gh/Loyalsoldier/clash-rules@release/reject.txt",
-    "path": "./ruleset/clash-routing/reject.yaml"
-  },
-  "icloud": {
-    ...ruleProviderCommon,
-    "behavior": "domain",
-    "url": "https://fastly.jsdelivr.net/gh/Loyalsoldier/clash-rules@release/icloud.txt",
-    "path": "./ruleset/clash-routing/icloud.yaml"
-  },
-  "apple": {
-    ...ruleProviderCommon,
-    "behavior": "domain",
-    "url": "https://fastly.jsdelivr.net/gh/Loyalsoldier/clash-rules@release/apple.txt",
-    "path": "./ruleset/clash-routing/apple.yaml"
-  },
-  "google": {
-    ...ruleProviderCommon,
-    "behavior": "domain",
-    "url": "https://fastly.jsdelivr.net/gh/Loyalsoldier/clash-rules@release/google.txt",
-    "path": "./ruleset/clash-routing/google.yaml"
-  },
-  "proxy": {
-    ...ruleProviderCommon,
-    "behavior": "domain",
-    "url": "https://fastly.jsdelivr.net/gh/Loyalsoldier/clash-rules@release/proxy.txt",
-    "path": "./ruleset/clash-routing/proxy.yaml"
-  },
-  "direct": {
-    ...ruleProviderCommon,
-    "behavior": "domain",
-    "url": "https://fastly.jsdelivr.net/gh/Loyalsoldier/clash-rules@release/direct.txt",
-    "path": "./ruleset/clash-routing/direct.yaml"
-  },
-  "private": {
-    ...ruleProviderCommon,
-    "behavior": "domain",
-    "url": "https://fastly.jsdelivr.net/gh/Loyalsoldier/clash-rules@release/private.txt",
-    "path": "./ruleset/clash-routing/private.yaml"
-  },
-  "gfw": {
-    ...ruleProviderCommon,
-    "behavior": "domain",
-    "url": "https://fastly.jsdelivr.net/gh/Loyalsoldier/clash-rules@release/gfw.txt",
-    "path": "./ruleset/clash-routing/gfw.yaml"
-  },
-  "telegramcidr": {
-    ...ruleProviderCommon,
-    "behavior": "ipcidr",
-    "url": "https://fastly.jsdelivr.net/gh/Loyalsoldier/clash-rules@release/telegramcidr.txt",
-    "path": "./ruleset/clash-routing/telegramcidr.yaml"
-  },
-  "cncidr": {
-    ...ruleProviderCommon,
-    "behavior": "ipcidr",
-    "url": "https://fastly.jsdelivr.net/gh/Loyalsoldier/clash-rules@release/cncidr.txt",
-    "path": "./ruleset/clash-routing/cncidr.yaml"
-  },
-  "lancidr": {
-    ...ruleProviderCommon,
-    "behavior": "ipcidr",
-    "url": "https://fastly.jsdelivr.net/gh/Loyalsoldier/clash-rules@release/lancidr.txt",
-    "path": "./ruleset/clash-routing/lancidr.yaml"
-  },
-  "applications": {
-    ...ruleProviderCommon,
-    "behavior": "classical",
-    "url": "https://fastly.jsdelivr.net/gh/Loyalsoldier/clash-rules@release/applications.txt",
-    "path": "./ruleset/clash-routing/applications.yaml"
-  },
-  "YouTube": {
-    ...ruleProviderCommon,
-    "behavior": "classical",
-    "url": "https://fastly.jsdelivr.net/gh/xiaolin-007/clash@main/rule/YouTube.txt",
-    "path": "./ruleset/clash-routing/YouTube.yaml"
-  },
-  "Spotify": {
-    ...ruleProviderCommon,
-    "behavior": "classical",
-    "url": "https://fastly.jsdelivr.net/gh/xiaolin-007/clash@main/rule/Spotify.txt",
-    "path": "./ruleset/clash-routing/Spotify.yaml"
-  },
-  "BilibiliHMT": {
-    ...ruleProviderCommon,
-    "behavior": "classical",
-    "url": "https://fastly.jsdelivr.net/gh/xiaolin-007/clash@main/rule/BilibiliHMT.txt",
-    "path": "./ruleset/clash-routing/BilibiliHMT.yaml"
-  },
-  "TikTok": {
-    ...ruleProviderCommon,
-    "behavior": "classical",
-    "url": "https://fastly.jsdelivr.net/gh/xiaolin-007/clash@main/rule/TikTok.txt",
-    "path": "./ruleset/clash-routing/TikTok.yaml"
-  },
-  "openai": {
-    ...ruleProviderCommon,
-    "behavior": "classical",
-    "url": "https://fastly.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@meta/geo/geosite/classical/openai.yaml",
-    "path": "./ruleset/clash-routing/openai.yaml"
-  },
-  "anthropic": {
-    ...ruleProviderCommon,
-    "behavior": "domain",
-    "url": "https://fastly.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@meta/geo/geosite/anthropic.yaml",
-    "path": "./ruleset/clash-routing/anthropic.yaml"
-  },
-  "xai": {
-    ...ruleProviderCommon,
-    "behavior": "classical",
-    "url": "https://fastly.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@meta/geo/geosite/classical/xai.yaml",
-    "path": "./ruleset/clash-routing/xai.yaml"
-  },
-  "google-gemini": {
-    ...ruleProviderCommon,
-    "behavior": "classical",
-    "url": "https://fastly.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@meta/geo/geosite/classical/google-gemini.yaml",
-    "path": "./ruleset/clash-routing/google-gemini.yaml"
-  },
-  "perplexity": {
-    ...ruleProviderCommon,
-    "behavior": "domain",
-    "url": "https://fastly.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@meta/geo/geosite/perplexity.yaml",
-    "path": "./ruleset/clash-routing/perplexity.yaml"
-  },
-  "github": {
-    ...ruleProviderCommon,
-    "behavior": "classical",
-    "url": "https://fastly.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@meta/geo/geosite/classical/github.yaml",
-    "path": "./ruleset/clash-routing/github.yaml"
-  },
-  "microsoft": {
-    ...ruleProviderCommon,
-    "behavior": "classical",
-    "url": "https://fastly.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@meta/geo/geosite/classical/microsoft.yaml",
-    "path": "./ruleset/clash-routing/microsoft.yaml"
-  },
-  "onedrive": {
-    ...ruleProviderCommon,
-    "behavior": "domain",
-    "url": "https://fastly.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@meta/geo/geosite/onedrive.yaml",
-    "path": "./ruleset/clash-routing/onedrive.yaml"
-  },
-  "twitter": {
-    ...ruleProviderCommon,
-    "behavior": "domain",
-    "url": "https://fastly.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@meta/geo/geosite/twitter.yaml",
-    "path": "./ruleset/clash-routing/twitter.yaml"
-  },
-  "instagram": {
-    ...ruleProviderCommon,
-    "behavior": "domain",
-    "url": "https://fastly.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@meta/geo/geosite/instagram.yaml",
-    "path": "./ruleset/clash-routing/instagram.yaml"
-  },
-  "reddit": {
-    ...ruleProviderCommon,
-    "behavior": "domain",
-    "url": "https://fastly.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@meta/geo/geosite/reddit.yaml",
-    "path": "./ruleset/clash-routing/reddit.yaml"
-  },
-  "discord": {
-    ...ruleProviderCommon,
-    "behavior": "domain",
-    "url": "https://fastly.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@meta/geo/geosite/discord.yaml",
-    "path": "./ruleset/clash-routing/discord.yaml"
-  },
-  "facebook": {
-    ...ruleProviderCommon,
-    "behavior": "domain",
-    "url": "https://fastly.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@meta/geo/geosite/facebook.yaml",
-    "path": "./ruleset/clash-routing/facebook.yaml"
-  },
-  "linkedin": {
-    ...ruleProviderCommon,
-    "behavior": "domain",
-    "url": "https://fastly.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@meta/geo/geosite/linkedin.yaml",
-    "path": "./ruleset/clash-routing/linkedin.yaml"
-  }
+  reject: rp("domain", LS + "reject.txt", "reject"),
+  google: rp("domain", LS + "google.txt", "google"),
+  proxy: rp("domain", LS + "proxy.txt", "proxy"),
+  direct: rp("domain", LS + "direct.txt", "direct"),
+  private: rp("domain", LS + "private.txt", "private"),
+  gfw: rp("domain", LS + "gfw.txt", "gfw"),
+  telegramcidr: rp("ipcidr", LS + "telegramcidr.txt", "telegramcidr"),
+  cncidr: rp("ipcidr", LS + "cncidr.txt", "cncidr"),
+  lancidr: rp("ipcidr", LS + "lancidr.txt", "lancidr"),
+  applications: rp("classical", LS + "applications.txt", "applications"),
+  YouTube: rp("classical", XL + "YouTube.txt", "YouTube"),
+  Spotify: rp("classical", XL + "Spotify.txt", "Spotify"),
+  BilibiliHMT: rp("classical", XL + "BilibiliHMT.txt", "BilibiliHMT"),
+  TikTok: rp("classical", XL + "TikTok.txt", "TikTok"),
+  openai: rp("classical", MC + "classical/openai.yaml", "openai"),
+  anthropic: rp("domain", MC + "anthropic.yaml", "anthropic"),
+  xai: rp("classical", MC + "classical/xai.yaml", "xai"),
+  "google-gemini": rp("classical", MC + "classical/google-gemini.yaml", "google-gemini"),
+  perplexity: rp("domain", MC + "perplexity.yaml", "perplexity"),
+  github: rp("classical", MC + "classical/github.yaml", "github"),
+  microsoft: rp("classical", MC + "classical/microsoft.yaml", "microsoft"),
+  onedrive: rp("domain", MC + "onedrive.yaml", "onedrive"),
+  twitter: rp("domain", MC + "twitter.yaml", "twitter"),
+  instagram: rp("domain", MC + "instagram.yaml", "instagram"),
+  reddit: rp("domain", MC + "reddit.yaml", "reddit"),
+  discord: rp("domain", MC + "discord.yaml", "discord"),
+  facebook: rp("domain", MC + "facebook.yaml", "facebook"),
+  linkedin: rp("domain", MC + "linkedin.yaml", "linkedin")
 };
 
 const rules = [
-  // ===== 1. 远程与 Tailscale 网段直连（Android 改用域名替代进程规则） =====
+  // ===== 1. 显式直连 =====
   "DOMAIN-SUFFIX,rustdesk.com,🎯 全局直连",
-  "IP-CIDR,100.64.0.0/10,🎯 全局直连,no-resolve",
-  "IP-CIDR6,fd7a:115c:a1e0::/48,🎯 全局直连,no-resolve",
-
-  // ===== 2. 显式直连 =====
   "DOMAIN-SUFFIX,deepseek.com,🎯 全局直连",
   "DOMAIN-SUFFIX,sharepoint.cn,🎯 全局直连",
 
-  // ===== 3. 微软 Teams 会议：必须在 Mail / Microsoft / QUIC 拦截之前 =====
+  // ===== 2. Microsoft Teams 会议（必须在 Mail / Microsoft / QUIC 拦截之前） =====
   "DOMAIN-SUFFIX,teams.microsoft.com,📞 Teams",
   "DOMAIN-SUFFIX,teams.cloud.microsoft,📞 Teams",
   "DOMAIN-SUFFIX,teams.live.com,📞 Teams",
@@ -323,7 +116,7 @@ const rules = [
   "IP-CIDR,52.122.0.0/15,📞 Teams,no-resolve",
   "IP-CIDR,13.107.64.0/18,📞 Teams,no-resolve",
 
-  // ===== 4. AI 全家桶：严守 Tier 1 =====
+  // ===== 3. AI 全家桶（严守 Tier 1） =====
   "RULE-SET,google-gemini,🤖 AI",
   "DOMAIN-SUFFIX,gemini.google.com,🤖 AI",
   "DOMAIN-SUFFIX,aistudio.google.com,🤖 AI",
@@ -338,7 +131,6 @@ const rules = [
   "DOMAIN-SUFFIX,labs.google,🤖 AI",
   "DOMAIN-SUFFIX,jules.google.com,🤖 AI",
   "DOMAIN-SUFFIX,cloudcode-pa.googleapis.com,🤖 AI",
-  "DOMAIN-SUFFIX,daily-cloudcode-pa.sandbox.googleapis.com,🤖 AI",
   "DOMAIN-SUFFIX,antigravity.google,🤖 AI",
   "DOMAIN-SUFFIX,antigravity-unleash.goog,🤖 AI",
   "RULE-SET,xai,🤖 AI",
@@ -370,13 +162,11 @@ const rules = [
   "DOMAIN-SUFFIX,mistral.ai,🤖 AI",
   "DOMAIN-SUFFIX,groq.com,🤖 AI",
 
-  // ===== 5. 在国内名单里但必须走代理 =====
+  // ===== 4. 必须代理的国内命中域名 + 局域网 / 广告 / 国内直连 =====
   "DOMAIN-SUFFIX,googleapis.cn,🔍 Google",
   "DOMAIN-SUFFIX,gstatic.com,🔍 Google",
   "DOMAIN-SUFFIX,xn--ngstr-lra8j.com,🔍 Google",
   "DOMAIN-SUFFIX,github.io,🛠️ Dev",
-
-  // ===== 6. 局域网 / 私有 / 广告 / 国内直连 =====
   "RULE-SET,applications,🎯 全局直连",
   "RULE-SET,private,🎯 全局直连",
   "RULE-SET,reject,🛑 广告过滤",
@@ -384,13 +174,11 @@ const rules = [
   "GEOSITE,CN,🎯 全局直连",
   "RULE-SET,direct,🎯 全局直连",
 
-  // ===== 7. 网盘 Storage =====
+  // ===== 5. 网盘 Storage & 开发 Dev =====
   "RULE-SET,onedrive,☁️ Storage",
   "DOMAIN-SUFFIX,docs.google.com,☁️ Storage",
   "DOMAIN-SUFFIX,drive.google.com,☁️ Storage",
   "DOMAIN-SUFFIX,drive.usercontent.google.com,☁️ Storage",
-
-  // ===== 8. 开发 Dev =====
   "DOMAIN-SUFFIX,npmjs.org,🛠️ Dev",
   "DOMAIN-SUFFIX,npmjs.com,🛠️ Dev",
   "DOMAIN-SUFFIX,yarnpkg.com,🛠️ Dev",
@@ -402,27 +190,16 @@ const rules = [
   "DOMAIN-SUFFIX,bun.sh,🛠️ Dev",
   "DOMAIN-SUFFIX,bun.com,🛠️ Dev",
   "DOMAIN-SUFFIX,astral.sh,🛠️ Dev",
-  "DOMAIN-SUFFIX,crates.io,🛠️ Dev",
-  "DOMAIN-SUFFIX,brew.sh,🛠️ Dev",
   "DOMAIN-SUFFIX,ghcr.io,🛠️ Dev",
   "RULE-SET,github,🛠️ Dev",
 
-  // ===== 9. 流媒体 / 通讯 =====
+  // ===== 6. 流媒体 / 通讯 =====
   "RULE-SET,YouTube,📺 YouTube",
   "RULE-SET,Spotify,🎧 Spotify",
   "RULE-SET,BilibiliHMT,📺 哔哩哔哩港澳台",
   "RULE-SET,telegramcidr,✈️ Telegram,no-resolve",
 
-  // ===== 10. 苹果 =====
-  "DOMAIN-SUFFIX,apps.apple.com,🛍️ App Store",
-  "DOMAIN-SUFFIX,itunes.apple.com,🛍️ App Store",
-  "DOMAIN-SUFFIX,mzstatic.com,🛍️ App Store",
-  "DOMAIN-SUFFIX,cdn-apple.com,🛍️ App Store",
-  "DOMAIN,testflight.apple.com,🛍️ App Store",
-  "RULE-SET,icloud,☁️ iCloud",
-  "RULE-SET,apple,🎯 全局直连",
-
-  // ===== 11. 邮件 Mail（移除宽泛 office.net 防误伤 Teams） =====
+  // ===== 7. 邮件 Mail（早于 Google / Microsoft，不含宽泛 office.net） =====
   "DOMAIN-SUFFIX,gmail.com,📧 Mail",
   "DOMAIN-SUFFIX,googlemail.com,📧 Mail",
   "DOMAIN,mail.google.com,📧 Mail",
@@ -445,7 +222,7 @@ const rules = [
   "DOMAIN-SUFFIX,protection.outlook.com,📧 Mail",
   "DOMAIN-SUFFIX,outlookmobile.com,📧 Mail",
 
-  // ===== 12. 社交 Social（含 TikTok） =====
+  // ===== 8. 社交 Social（含 TikTok） + 大名单 + 兜底 =====
   "RULE-SET,TikTok,💬 Social",
   "RULE-SET,twitter,💬 Social",
   "RULE-SET,instagram,💬 Social",
@@ -453,347 +230,113 @@ const rules = [
   "RULE-SET,discord,💬 Social",
   "RULE-SET,facebook,💬 Social",
   "RULE-SET,linkedin,💬 Social",
-
-  // ===== 13. 大名单 =====
   "RULE-SET,google,🔍 Google",
   "RULE-SET,microsoft,Ⓜ️ Microsoft",
-
-  // ===== 14. 兜底代理名单 =====
   "RULE-SET,proxy,🚀 节点选择",
   "RULE-SET,gfw,🚀 节点选择",
-
-  // ===== 15. 国内 IP 兜底 =====
   "RULE-SET,cncidr,🎯 全局直连,no-resolve",
   "GEOIP,CN,🎯 全局直连,no-resolve",
-
-  // ===== 16. 未知流量 UDP 443 兜底 =====
   "AND,((NETWORK,UDP),(DST-PORT,443)),REJECT",
-
-  // ===== 17. 默认兜底 =====
   "MATCH,🐟 漏网之鱼"
 ];
 
-const groupBaseOption = {
-  "interval": 300,
-  "timeout": 3000,
-  "url": "https://cp.cloudflare.com/generate_204",
-  "expected-status": 204,
-  "lazy": true,
-  "max-failed-times": 3,
-  "hidden": false
+const groupBase = {
+  interval: 300, timeout: 3000, url: "https://cp.cloudflare.com/generate_204",
+  "expected-status": 204, lazy: true, "max-failed-times": 3, hidden: false
 };
+const IC = "https://fastly.jsdelivr.net/gh/clash-verge-rev/clash-verge-rev.github.io@main/docs/assets/icons/";
+const XL_IC = "https://fastly.jsdelivr.net/gh/xiaolin-007/clash@main/icon/";
+const mk = (name, type, proxies, icon, extra = {}) => ({ ...groupBase, name, type, proxies, icon, ...extra });
 
-const iconBase = "https://fastly.jsdelivr.net/gh/clash-verge-rev/clash-verge-rev.github.io@main/docs/assets/icons";
-
-const infoNodeRegex = /(官网|套餐|流量|异常|剩余|到期|过期|订阅|重置|traffic|expire|subscription|reset|official|website)/i;
-const isSeattleNode = (name) => /(Seattle|RackNerd|\bRN\b|西雅图)/i.test(name);
-const isHKNode = (name) => /(🇭🇰|\bHK\b|HK-|Hong[\s-]?Kong|香港)/i.test(name);
-const isUdpProtocolNode = (proxy) => {
-  const t = String(proxy.type || "").toLowerCase();
-  return t === "hysteria2" || t === "hysteria" || t === "tuic" || /(Hy2|Hysteria|TUIC)/i.test(proxy.name || "");
+const infoRe = /(官网|套餐|流量|异常|剩余|到期|过期|订阅|重置|traffic|expire|subscription|reset|official|website)/i;
+const isSeattle = (n) => /(Seattle|RackNerd|\bRN\b|西雅图)/i.test(n);
+const isHK = (n) => /(🇭🇰|\bHK\b|HK-|Hong[\s-]?Kong|香港)/i.test(n);
+const isUdp = (p) => {
+  const t = String(p.type || "").toLowerCase();
+  return t === "hysteria2" || t === "hysteria" || t === "tuic" || /(Hy2|Hysteria|TUIC)/i.test(p.name || "");
 };
-const isTier1Node = (proxy) => {
-  const name = String(proxy.name || "");
-  if (isSeattleNode(name) || isHKNode(name) || isUdpProtocolNode(proxy)) return false;
-  return /(Screens|BWG|GIA|\bUS\b|US-Veit|洛杉矶|美国)/i.test(name);
+const isTier1 = (p) => {
+  const n = String(p.name || "");
+  if (isSeattle(n) || isHK(n) || isUdp(p)) return false;
+  return /(Screens|BWG|GIA|\bUS\b|US-Veit|洛杉矶|美国)/i.test(n);
 };
-
-function dedupe(arr) {
-  return [...new Set(arr.filter(Boolean))];
-}
+const dedupe = (a) => [...new Set(a.filter(Boolean))];
 
 function main(config) {
-  const rawProxies = Array.isArray(config?.proxies) ? config.proxies : [];
-  const proxyProviderCount =
-    typeof config?.["proxy-providers"] === "object" ? Object.keys(config["proxy-providers"]).length : 0;
-  if (rawProxies.length === 0 && proxyProviderCount === 0) {
-    throw new Error("配置文件中未找到任何代理");
-  }
+  const raw = Array.isArray(config?.proxies) ? config.proxies : [];
+  const hasProviders = typeof config?.["proxy-providers"] === "object" && Object.keys(config["proxy-providers"]).length > 0;
+  if (raw.length === 0 && !hasProviders) throw new Error("配置文件中未找到任何代理");
 
-  rawProxies.forEach((proxy) => {
-    const type = String(proxy.type || "").toLowerCase();
-    if (type === "hysteria2" || type === "hysteria") {
-      proxy.udp = true;
+  raw.forEach((p) => {
+    const t = String(p.type || "").toLowerCase();
+    if (t === "hysteria2" || t === "hysteria") {
+      p.udp = true;
       if (HY2_TUNING.enable) {
-        if (!proxy.up) proxy.up = HY2_TUNING.up;
-        if (!proxy.down) proxy.down = HY2_TUNING.down;
-        if (proxy.ports && (!proxy["hop-interval"] || Number(proxy["hop-interval"]) < 30)) {
-          proxy["hop-interval"] = HY2_TUNING.hopInterval;
-        }
+        if (!p.up) p.up = HY2_TUNING.up;
+        if (!p.down) p.down = HY2_TUNING.down;
+        if (p.ports && (!p["hop-interval"] || Number(p["hop-interval"]) < 30)) p["hop-interval"] = HY2_TUNING.hopInterval;
       }
-    } else if (type === "tuic") {
-      proxy.udp = true;
-    } else if (type === "vless" && proxy.flow) {
-      proxy.udp = false;
-      proxy.xudp = false;
+    } else if (t === "tuic") {
+      p.udp = true;
+    } else if (t === "vless" && p.flow) {
+      p.udp = false;
+      p.xudp = false;
     }
   });
 
-  const validProxies = rawProxies.filter((p) => p && p.name && !infoNodeRegex.test(p.name));
-  const allNames = validProxies.map((p) => p.name);
+  const valid = raw.filter((p) => p && p.name && !infoRe.test(p.name));
+  const all = valid.map((p) => p.name);
+  const rankT1 = (s) => (/US-Veit|^US$/i.test(s) ? 0 : /Screens/i.test(s) ? 1 : 2);
+  const tier1 = valid.filter(isTier1).map((p) => p.name).sort((a, b) => rankT1(a) - rankT1(b));
+  const tier1Set = new Set(tier1);
+  const tier2 = all.filter((n) => !tier1Set.has(n));
+  const udp = valid.filter(isUdp).map((p) => p.name);
+  const seattle = valid.filter((p) => isSeattle(p.name)).map((p) => p.name);
+  const hk = valid.filter((p) => isHK(p.name)).map((p) => p.name);
 
-  const tier1Names = validProxies
-    .filter(isTier1Node)
-    .map((p) => p.name)
-    .sort((a, b) => {
-      const aVeit = /US-Veit|^US$/i.test(a) ? 0 : /Screens/i.test(a) ? 1 : 2;
-      const bVeit = /US-Veit|^US$/i.test(b) ? 0 : /Screens/i.test(b) ? 1 : 2;
-      return aVeit - bVeit;
-    });
-
-  const tier1Set = new Set(tier1Names);
-  const tier2Names = allNames.filter((n) => !tier1Set.has(n));
-  const udpNames = validProxies.filter(isUdpProtocolNode).map((p) => p.name);
-  const seattleNames = validProxies.filter((p) => isSeattleNode(p.name)).map((p) => p.name);
-  const hkNames = validProxies.filter((p) => isHKNode(p.name)).map((p) => p.name);
-
-  const poolGroups = [];
-  const exists = new Set(["DIRECT", "REJECT", ...allNames]);
-
-  const addGroup = (g) => {
-    const cleanProxies = dedupe((g.proxies || []).filter((x) => exists.has(x)));
-    if (cleanProxies.length === 0) return false;
-    g.proxies = cleanProxies;
-    poolGroups.push(g);
+  const pools = [];
+  const exists = new Set(["DIRECT", "REJECT", ...all]);
+  const addPool = (g) => {
+    const list = dedupe((g.proxies || []).filter((x) => exists.has(x)));
+    if (!list.length) return;
+    g.proxies = list;
+    pools.push(g);
     exists.add(g.name);
-    return true;
   };
 
-  if (tier1Names.length > 0) {
-    addGroup({
-      ...groupBaseOption,
-      "name": "💎 Tier 1 · 精品线路",
-      "type": "fallback",
-      "proxies": tier1Names,
-      "icon": iconBase + "/flags/us.svg"
-    });
-  }
+  if (tier1.length) addPool(mk("💎 Tier 1 · 精品线路", "fallback", tier1, IC + "flags/us.svg"));
+  if (tier2.length) addPool(mk("⚡ Tier 2 · 高速流量", "url-test", tier2, IC + "speed.svg", { tolerance: 50 }));
+  if (udp.length) addPool(mk("🚀 UDP 加速", "url-test", udp, IC + "speed.svg", { tolerance: 50 }));
+  if (seattle.length) addPool(mk("🌲 西雅图节点", "url-test", seattle, IC + "flags/us.svg", { tolerance: 50 }));
+  if (hk.length) addPool(mk("🇭🇰 香港节点", "url-test", hk, IC + "flags/hk.svg", { tolerance: 50 }));
+  addPool(mk("🌐 全部节点", "select", all, IC + "adjust.svg"));
+  addPool(mk("🛡️ 自动容灾", "fallback", ["⚡ Tier 2 · 高速流量", "💎 Tier 1 · 精品线路", "🌐 全部节点", "DIRECT"], IC + "ambulance.svg"));
 
-  if (tier2Names.length > 0) {
-    addGroup({
-      ...groupBaseOption,
-      "name": "⚡ Tier 2 · 高速流量",
-      "type": "url-test",
-      "tolerance": 50,
-      "proxies": tier2Names,
-      "icon": iconBase + "/speed.svg"
-    });
-  }
+  const pick = (arr) => dedupe(arr.filter((x) => exists.has(x)));
+  const t1Opts = pick(["💎 Tier 1 · 精品线路", "⚡ Tier 2 · 高速流量", "🌲 西雅图节点", "🇭🇰 香港节点", "🌐 全部节点"]);
+  const spdOpts = pick(["⚡ Tier 2 · 高速流量", "🚀 UDP 加速", "🌲 西雅图节点", "🇭🇰 香港节点", "💎 Tier 1 · 精品线路", "🌐 全部节点", "DIRECT"]);
+  const mainOpts = pick(["🛡️ 自动容灾", "⚡ Tier 2 · 高速流量", "💎 Tier 1 · 精品线路", "🚀 UDP 加速", "🌲 西雅图节点", "🇭🇰 香港节点", "🌐 全部节点", "DIRECT"]);
+  const aiOpts = tier1.length ? pick([...tier1, "💎 Tier 1 · 精品线路"]) : mainOpts;
 
-  if (udpNames.length > 0) {
-    addGroup({
-      ...groupBaseOption,
-      "name": "🚀 UDP 加速",
-      "type": "url-test",
-      "tolerance": 50,
-      "proxies": udpNames,
-      "icon": iconBase + "/speed.svg"
-    });
-  }
-
-  if (seattleNames.length > 0) {
-    addGroup({
-      ...groupBaseOption,
-      "name": "🌲 西雅图节点",
-      "type": "url-test",
-      "tolerance": 50,
-      "proxies": seattleNames,
-      "icon": iconBase + "/flags/us.svg"
-    });
-  }
-
-  if (hkNames.length > 0) {
-    addGroup({
-      ...groupBaseOption,
-      "name": "🇭🇰 香港节点",
-      "type": "url-test",
-      "tolerance": 50,
-      "proxies": hkNames,
-      "icon": iconBase + "/flags/hk.svg"
-    });
-  }
-
-  addGroup({
-    ...groupBaseOption,
-    "name": "🌐 全部节点",
-    "type": "select",
-    "proxies": allNames,
-    "icon": iconBase + "/adjust.svg"
-  });
-
-  addGroup({
-    ...groupBaseOption,
-    "name": "🛡️ 自动容灾",
-    "type": "fallback",
-    "proxies": ["⚡ Tier 2 · 高速流量", "💎 Tier 1 · 精品线路", "🌐 全部节点", "DIRECT"],
-    "icon": iconBase + "/ambulance.svg"
-  });
-
-  const filterExisting = (list) => dedupe(list.filter((x) => exists.has(x)));
-
-  const tier1DefaultOptions = filterExisting([
-    "💎 Tier 1 · 精品线路",
-    "⚡ Tier 2 · 高速流量",
-    "🌲 西雅图节点",
-    "🇭🇰 香港节点",
-    "🌐 全部节点"
-  ]);
-
-  const speedDefaultOptions = filterExisting([
-    "⚡ Tier 2 · 高速流量",
-    "🚀 UDP 加速",
-    "🌲 西雅图节点",
-    "🇭🇰 香港节点",
-    "💎 Tier 1 · 精品线路",
-    "🌐 全部节点",
-    "DIRECT"
-  ]);
-
-  const mainSelectOptions = filterExisting([
-    "🛡️ 自动容灾",
-    "⚡ Tier 2 · 高速流量",
-    "💎 Tier 1 · 精品线路",
-    "🚀 UDP 加速",
-    "🌲 西雅图节点",
-    "🇭🇰 香港节点",
-    "🌐 全部节点",
-    "DIRECT"
-  ]);
-
-  const aiOptions = tier1Names.length > 0
-    ? filterExisting([...tier1Names, "💎 Tier 1 · 精品线路"])
-    : mainSelectOptions;
-
-  const businessGroups = [
-    {
-      ...groupBaseOption,
-      "name": "🚀 节点选择",
-      "type": "select",
-      "proxies": mainSelectOptions,
-      "icon": iconBase + "/adjust.svg"
-    },
-    {
-      ...groupBaseOption,
-      "name": "🤖 AI",
-      "type": "select",
-      "proxies": aiOptions,
-      "icon": iconBase + "/chatgpt.svg"
-    },
-    {
-      ...groupBaseOption,
-      "name": "📺 YouTube",
-      "type": "select",
-      "proxies": speedDefaultOptions,
-      "icon": iconBase + "/youtube.svg"
-    },
-    {
-      ...groupBaseOption,
-      "name": "☁️ Storage",
-      "type": "select",
-      "proxies": speedDefaultOptions,
-      "icon": iconBase + "/onedrive.svg"
-    },
-    {
-      ...groupBaseOption,
-      "name": "🛠️ Dev",
-      "type": "select",
-      "proxies": speedDefaultOptions,
-      "icon": iconBase + "/github.svg"
-    },
-    {
-      ...groupBaseOption,
-      "name": "🔍 Google",
-      "type": "select",
-      "proxies": tier1DefaultOptions,
-      "icon": iconBase + "/google.svg"
-    },
-    {
-      ...groupBaseOption,
-      "name": "📧 Mail",
-      "type": "select",
-      "proxies": tier1DefaultOptions,
-      "icon": iconBase + "/link.svg"
-    },
-    {
-      ...groupBaseOption,
-      "name": "💬 Social",
-      "type": "select",
-      "proxies": tier1DefaultOptions,
-      "icon": iconBase + "/twitter.svg"
-    },
-    {
-      ...groupBaseOption,
-      "name": "📞 Teams",
-      "type": "select",
-      "proxies": filterExisting(["DIRECT", "🚀 UDP 加速", "⚡ Tier 2 · 高速流量", "💎 Tier 1 · 精品线路", "🌐 全部节点"]),
-      "icon": iconBase + "/microsoft.svg"
-    },
-    {
-      ...groupBaseOption,
-      "name": "Ⓜ️ Microsoft",
-      "type": "select",
-      "proxies": filterExisting(["DIRECT", "⚡ Tier 2 · 高速流量", "🚀 UDP 加速", "💎 Tier 1 · 精品线路", "🌐 全部节点"]),
-      "icon": iconBase + "/microsoft.svg"
-    },
-    {
-      ...groupBaseOption,
-      "name": "✈️ Telegram",
-      "type": "select",
-      "proxies": filterExisting(["⚡ Tier 2 · 高速流量", "🇭🇰 香港节点", "🌲 西雅图节点", "🚀 UDP 加速", "💎 Tier 1 · 精品线路", "🌐 全部节点"]),
-      "icon": iconBase + "/telegram.svg"
-    },
-    {
-      ...groupBaseOption,
-      "name": "🛍️ App Store",
-      "type": "select",
-      "proxies": filterExisting(["⚡ Tier 2 · 高速流量", "🇭🇰 香港节点", "🌲 西雅图节点", "💎 Tier 1 · 精品线路", "DIRECT"]),
-      "icon": iconBase + "/apple.svg"
-    },
-    {
-      ...groupBaseOption,
-      "name": "☁️ iCloud",
-      "type": "select",
-      "proxies": filterExisting(["DIRECT", "💎 Tier 1 · 精品线路", "⚡ Tier 2 · 高速流量", "🇭🇰 香港节点"]),
-      "icon": iconBase + "/apple.svg"
-    },
-    {
-      ...groupBaseOption,
-      "name": "🎧 Spotify",
-      "type": "select",
-      "proxies": filterExisting(["💎 Tier 1 · 精品线路", "⚡ Tier 2 · 高速流量", "🌲 西雅图节点", "🇭🇰 香港节点", "DIRECT"]),
-      "icon": "https://fastly.jsdelivr.net/gh/xiaolin-007/clash@main/icon/spotify.svg"
-    },
-    {
-      ...groupBaseOption,
-      "name": "📺 哔哩哔哩港澳台",
-      "type": "select",
-      "proxies": filterExisting(["🇭🇰 香港节点", "⚡ Tier 2 · 高速流量", "DIRECT"]),
-      "icon": "https://fastly.jsdelivr.net/gh/xiaolin-007/clash@main/icon/bilibili.svg"
-    },
-    {
-      ...groupBaseOption,
-      "name": "🛑 广告过滤",
-      "type": "select",
-      "proxies": ["REJECT", "DIRECT"],
-      "icon": iconBase + "/bug.svg"
-    },
-    {
-      ...groupBaseOption,
-      "name": "🎯 全局直连",
-      "type": "select",
-      "proxies": ["DIRECT", "🚀 节点选择"],
-      "icon": iconBase + "/link.svg"
-    },
-    {
-      ...groupBaseOption,
-      "name": "🐟 漏网之鱼",
-      "type": "select",
-      "proxies": mainSelectOptions,
-      "icon": iconBase + "/fish.svg"
-    }
+  const business = [
+    mk("🚀 节点选择", "select", mainOpts, IC + "adjust.svg"),
+    mk("🤖 AI", "select", aiOpts, IC + "chatgpt.svg"),
+    mk("📺 YouTube", "select", spdOpts, IC + "youtube.svg"),
+    mk("☁️ Storage", "select", spdOpts, IC + "onedrive.svg"),
+    mk("🛠️ Dev", "select", spdOpts, IC + "github.svg"),
+    mk("🔍 Google", "select", t1Opts, IC + "google.svg"),
+    mk("📧 Mail", "select", t1Opts, IC + "link.svg"),
+    mk("💬 Social", "select", t1Opts, IC + "twitter.svg"),
+    mk("📞 Teams", "select", pick(["DIRECT", "🚀 UDP 加速", "⚡ Tier 2 · 高速流量", "💎 Tier 1 · 精品线路", "🌐 全部节点"]), IC + "microsoft.svg"),
+    mk("Ⓜ️ Microsoft", "select", pick(["DIRECT", "⚡ Tier 2 · 高速流量", "🚀 UDP 加速", "💎 Tier 1 · 精品线路", "🌐 全部节点"]), IC + "microsoft.svg"),
+    mk("✈️ Telegram", "select", pick(["⚡ Tier 2 · 高速流量", "🇭🇰 香港节点", "🌲 西雅图节点", "🚀 UDP 加速", "💎 Tier 1 · 精品线路", "🌐 全部节点"]), IC + "telegram.svg"),
+    mk("🎧 Spotify", "select", pick(["💎 Tier 1 · 精品线路", "⚡ Tier 2 · 高速流量", "🌲 西雅图节点", "🇭🇰 香港节点", "DIRECT"]), XL_IC + "spotify.svg"),
+    mk("📺 哔哩哔哩港澳台", "select", pick(["🇭🇰 香港节点", "⚡ Tier 2 · 高速流量", "DIRECT"]), XL_IC + "bilibili.svg"),
+    mk("🛑 广告过滤", "select", ["REJECT", "DIRECT"], IC + "bug.svg"),
+    mk("🎯 全局直连", "select", ["DIRECT", "🚀 节点选择"], IC + "link.svg"),
+    mk("🐟 漏网之鱼", "select", mainOpts, IC + "fish.svg")
   ];
 
-  // Android FlClash：关闭 find-process-mode 省电；严格不动 tun:
   config["ipv6"] = false;
   config["unified-delay"] = true;
   config["tcp-concurrent"] = true;
@@ -802,7 +345,6 @@ function main(config) {
   config["sniffer"] = snifferConfig;
   config["rule-providers"] = ruleProviders;
   config["rules"] = rules;
-  config["proxy-groups"] = [...businessGroups, ...poolGroups];
-
+  config["proxy-groups"] = [...business, ...pools];
   return config;
 }
