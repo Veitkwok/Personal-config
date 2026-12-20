@@ -96,6 +96,7 @@ const dnsConfig = {
   "proxy-server-nameserver": [...domesticNameservers],
   "direct-nameserver": [...domesticNameservers],
   "nameserver-policy": {
+    "+.ts.net": ["100.100.100.100"],
     "geosite:private,cn": domesticNameservers,
     "+.deepseek.com": domesticNameservers,
     "+.teams.microsoft.com": domesticNameservers,
@@ -327,6 +328,7 @@ const rules = [
 
   "IP-CIDR,100.64.0.0/10,🎯 全局直连,no-resolve",
   "IP-CIDR6,fd7a:115c:a1e0::/48,🎯 全局直连,no-resolve",
+  "DOMAIN-SUFFIX,ts.net,🎯 全局直连",
 
   // ===== 2. 显式直连：抢在国内/代理名单之前 =====
   "DOMAIN-SUFFIX,deepseek.com,🎯 全局直连",
