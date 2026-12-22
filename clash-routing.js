@@ -1,4 +1,4 @@
-// Clash Verge Rev 全局扩展脚本 —— 2026-12-04 版（桌面端：macOS / Windows）
+// Clash Verge Rev 全局扩展脚本 —— 2026-12-22 版（桌面端：macOS / Windows / Linux）
 // 贴到「订阅 → 全局扩展脚本」后保存并刷新订阅生效。
 //
 // 核心升级（相比 1107 版）：
@@ -96,7 +96,7 @@ const dnsConfig = {
   "proxy-server-nameserver": [...domesticNameservers],
   "direct-nameserver": [...domesticNameservers],
   "nameserver-policy": {
-    "+.ts.net": ["100.100.100.100"],
+    "+.ts.net": ["system"],
     "geosite:private,cn": domesticNameservers,
     "+.deepseek.com": domesticNameservers,
     "+.teams.microsoft.com": domesticNameservers,
